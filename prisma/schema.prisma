@@ -1,0 +1,253 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                 String           @id @default(cuid())
+  email              String           @unique
+  name               String
+  passwordHash       String
+  role               Role             @default(FREELANCER)
+  isAdmin            Boolean          @default(false)
+  image              String?
+  bio                String?
+  location           String?
+  hourlyRate         Decimal?         @db.Decimal(10, 2)
+  isAvailable        Boolean          @default(true)
+  title              String?
+  resumeUrl          String?
+  portfolioUrl       String?
+  companyName        String?
+  companyDescription String?
+  totalEarned        Decimal          @default(0) @db.Decimal(10, 2)
+  totalSpent         Decimal          @default(0) @db.Decimal(10, 2)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  skills              UserSkill[]
+  postedJobs          Job[]            @relation("ClientJobs")
+  proposals           Proposal[]
+  clientContracts     Contract[]       @relation("ClientContracts")
+  freelancerContracts Contract[]       @relation("FreelancerContracts")
+  sentMessages        Message[]        @relation("SentMessages")
+  conversations       Conversation[]   @relation("Participants")
+  workExperiences     WorkExperience[]
+  educations          Education[]
+
+  @@map("users")
+}
+
+model UserSkill {
+  userId  String
+  skillId String
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skill   Skill  @relation(fields: [skillId], references: [id])
+
+  @@id([userId, skillId])
+  @@map("user_skills")
+}
+
+model Category {
+  id            String        @id @default(cuid())
+  name          String        @unique
+  subcategories Subcategory[]
+  createdAt     DateTime      @default(now())
+
+  @@map("categories")
+}
+
+model Subcategory {
+  id         String   @id @default(cuid())
+  name       String
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  skills     Skill[]
+  jobs       Job[]
+  createdAt  DateTime @default(now())
+
+  @@unique([name, categoryId])
+  @@map("subcategories")
+}
+
+model Skill {
+  id            String       @id @default(cuid())
+  name          String       @unique
+  subcategoryId String?
+  subcategory   Subcategory? @relation(fields: [subcategoryId], references: [id])
+  users         UserSkill[]
+  jobs          JobSkill[]
+
+  @@map("skills")
+}
+
+model Job {
+  id              String          @id @default(cuid())
+  title           String
+  description     String          @db.Text
+  budget          Decimal?        @db.Decimal(10, 2)
+  budgetType      BudgetType      @default(FIXED)
+  duration        String?
+  experienceLevel ExperienceLevel @default(INTERMEDIATE)
+  status          JobStatus       @default(OPEN)
+  clientId        String
+  subcategoryId   String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  client      User         @relation("ClientJobs", fields: [clientId], references: [id])
+  subcategory Subcategory? @relation(fields: [subcategoryId], references: [id])
+  skills      JobSkill[]
+  proposals   Proposal[]
+  contract    Contract?
+
+  @@map("jobs")
+}
+
+model JobSkill {
+  jobId   String
+  skillId String
+  job     Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  skill   Skill  @relation(fields: [skillId], references: [id])
+
+  @@id([jobId, skillId])
+  @@map("job_skills")
+}
+
+model Proposal {
+  id           String         @id @default(cuid())
+  jobId        String
+  freelancerId String
+  coverLetter  String         @db.Text
+  bidAmount    Decimal        @db.Decimal(10, 2)
+  duration     String?
+  status       ProposalStatus @default(PENDING)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  job        Job   @relation(fields: [jobId], references: [id])
+  freelancer User  @relation(fields: [freelancerId], references: [id])
+
+  @@unique([jobId, freelancerId])
+  @@map("proposals")
+}
+
+model Contract {
+  id                  String         @id @default(cuid())
+  jobId               String         @unique
+  clientId            String
+  freelancerId        String
+  agreedAmount        Decimal        @db.Decimal(10, 2)
+  status              ContractStatus @default(ACTIVE)
+  clientConfirmed     Boolean        @default(false)
+  freelancerConfirmed Boolean        @default(false)
+  startDate           DateTime       @default(now())
+  endDate             DateTime?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  job        Job   @relation(fields: [jobId], references: [id])
+  client     User  @relation("ClientContracts", fields: [clientId], references: [id])
+  freelancer User  @relation("FreelancerContracts", fields: [freelancerId], references: [id])
+
+  @@map("contracts")
+}
+
+model Conversation {
+  id           String    @id @default(cuid())
+  participants User[]    @relation("Participants")
+  messages     Message[]
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@map("conversations")
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  senderId       String
+  content        String       @db.Text
+  read           Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id])
+  sender       User         @relation("SentMessages", fields: [senderId], references: [id])
+
+  @@map("messages")
+}
+
+model WorkExperience {
+  id          String   @id @default(cuid())
+  userId      String
+  title       String
+  company     String
+  description String?  @db.Text
+  startDate   DateTime
+  endDate     DateTime?
+  current     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("work_experiences")
+}
+
+model Education {
+  id        String   @id @default(cuid())
+  userId    String
+  school    String
+  degree    String?
+  field     String?
+  startYear Int
+  endYear   Int?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("educations")
+}
+
+enum Role {
+  CLIENT
+  FREELANCER
+}
+
+enum JobStatus {
+  OPEN
+  IN_PROGRESS
+  PENDING_COMPLETION
+  COMPLETED
+  CANCELLED
+}
+
+enum ProposalStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+  JOB_COMPLETED
+}
+
+enum ContractStatus {
+  ACTIVE
+  PENDING_COMPLETION
+  COMPLETED
+  DISPUTED
+  CANCELLED
+}
+
+enum BudgetType {
+  FIXED
+  HOURLY
+}
+
+enum ExperienceLevel {
+  ENTRY
+  INTERMEDIATE
+  EXPERT
+}
